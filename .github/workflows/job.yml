@@ -1,0 +1,60 @@
+name: job
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        type: boolean
+        default: false
+  schedule:
+    - cron: "5 21 * * *"
+    - cron: "35 22 * * *"
+    - cron: "5 1 * * *"
+permissions: {}
+concurrency:
+  group: job
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    environment: prod
+    timeout-minutes: 40
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: run
+        timeout-minutes: 36
+        shell: bash
+        env:
+          CFG: ${{ secrets.CFG }}
+          FORCE_RUN: ${{ inputs.force && '1' || '' }}
+          RECIPIENT: age13zqazryxd50j7t7uqfe9v7tj0887qwu3k4l0epka9sq8jkpn83hs58hkqz
+          TZ: Asia/Tokyo
+        run: |
+          set -uo pipefail
+          umask 077
+          W="$RUNNER_TEMP/w"; mkdir -p "$W"
+          printf %s "$CFG" > "$W/cfg"; unset CFG
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$W/kh"
+          curl -fsSL -o "$W/age.tgz" https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz
+          echo "7df45a6cc87d4da11cc03a539a7470c15b1041ab2b396af088fe9990f7c79d50  $W/age.tgz" | sha256sum -c --quiet - || exit 2
+          tar -xzf "$W/age.tgz" -C "$W"
+          {
+            unset GITHUB_STEP_SUMMARY GITHUB_ENV GITHUB_OUTPUT GITHUB_PATH GITHUB_STATE
+            python3 -c 'import base64,json,sys;c=json.loads(base64.b64decode(open(sys.argv[1]).read()));open(sys.argv[2],"w").write(c["src_key"].strip()+"\n");open(sys.argv[3],"w").write(c["src"])' "$W/cfg" "$W/src_key" "$W/src_url" \
+              && GIT_SSH_COMMAND="ssh -i $W/src_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$W/kh" \
+                 git clone -q --depth 1 "$(cat "$W/src_url")" "$W/src" \
+              && cd "$W/src" && timeout -k 30 33m ./ci/offload_morning.sh "$W"
+          } 2>&1 | "$W/age/age" -r "$RECIPIENT" -o "$RUNNER_TEMP/log.age"
+          rc=${PIPESTATUS[0]}; arc=${PIPESTATUS[1]}
+          [ "$arc" -eq 0 ] || rc=97
+          rm -rf "$W"
+          echo "exit=$rc"
+          exit "$rc"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: log
+          path: ${{ runner.temp }}/log.age
+          retention-days: 2
+          if-no-files-found: error
