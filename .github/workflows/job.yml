@@ -34,7 +34,7 @@ jobs:
           set -uo pipefail
           umask 077
           W="$RUNNER_TEMP/w"; mkdir -p "$W"
-          [ -n "$CFG" ] || { echo "not configured"; exit 0; }
+          [ -n "$CFG" ] || { echo "not configured"; : > "$RUNNER_TEMP/log.age"; exit 0; }
           printf %s "$CFG" > "$W/cfg"; unset CFG
           echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$W/kh"
           curl -fsSL -o "$W/age.tgz" https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz
