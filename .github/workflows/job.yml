@@ -47,7 +47,7 @@ jobs:
                  git clone -q --depth 1 "$(cat "$W/src_url")" "$W/src" \
               && cd "$W/src" && timeout -k 30 33m ./ci/offload_morning.sh "$W"
           } 2>&1 | "$W/age/age" -r "$RECIPIENT" -o "$RUNNER_TEMP/log.age"
-          rc=${PIPESTATUS[0]}; arc=${PIPESTATUS[1]}
+          st=("${PIPESTATUS[@]}"); rc=${st[0]}; arc=${st[1]:-1}
           [ "$arc" -eq 0 ] || rc=97
           rm -rf "$W"
           echo "exit=$rc"
