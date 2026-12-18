@@ -1,17 +1,24 @@
 name: job
+run-name: "${{ inputs.task || 'report' }}${{ github.event_name == 'schedule' && ' (insurance)' || '' }}"
 on:
   workflow_dispatch:
     inputs:
+      task:
+        type: choice
+        options: [report, s1223, uid]
+        default: report
+      args:
+        type: string
+        default: "{}"
       force:
         type: boolean
         default: false
   schedule:
-    - cron: "5 21 * * *"
-    - cron: "35 22 * * *"
-    - cron: "5 1 * * *"
-permissions: {}
+    - cron: "20 22,1,4,7,10,13 * * *"
+permissions:
+  actions: read
 concurrency:
-  group: job
+  group: job-${{ inputs.task || 'report' }}
   cancel-in-progress: false
 jobs:
   run:
@@ -28,6 +35,11 @@ jobs:
         env:
           CFG: ${{ secrets.CFG }}
           FORCE_RUN: ${{ inputs.force && '1' || '' }}
+          TASK: ${{ inputs.task || 'report' }}
+          ARGS: ${{ inputs.args || '{"only_if_due":true}' }}
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           RECIPIENT: age13zqazryxd50j7t7uqfe9v7tj0887qwu3k4l0epka9sq8jkpn83hs58hkqz
           TZ: Asia/Tokyo
         run: |
@@ -35,6 +47,14 @@ jobs:
           umask 077
           W="$RUNNER_TEMP/w"; mkdir -p "$W"
           [ -n "$CFG" ] || { echo "not configured"; : > "$RUNNER_TEMP/log.age"; exit 0; }
+          if [ "$EVENT" = "schedule" ]; then
+            last=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$REPO/actions/runs?event=workflow_dispatch&per_page=30" \
+              | python3 -c 'import json,sys;r=[x["created_at"] for x in json.load(sys.stdin)["workflow_runs"] if x["display_title"]=="report"];print(r[0] if r else "")' || true)
+            if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 10800 ]; then
+              echo "dispatched recently ($last)"; : > "$RUNNER_TEMP/log.age"; exit 0
+            fi
+          fi
+          unset GH_TOKEN
           printf %s "$CFG" > "$W/cfg"; unset CFG
           echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$W/kh"
           curl -fsSL -o "$W/age.tgz" https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz
@@ -45,7 +65,7 @@ jobs:
             python3 -c 'import base64,json,os,sys;c=json.loads(base64.b64decode(open(sys.argv[1]).read()));os.umask(0o077);open(sys.argv[2],"w").write(c["src_key"].strip()+"\n");os.chmod(sys.argv[2],0o600);open(sys.argv[3],"w").write(c["src"])' "$W/cfg" "$W/src_key" "$W/src_url" \
               && GIT_SSH_COMMAND="ssh -i $W/src_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$W/kh" \
                  git clone -q --depth 1 "$(cat "$W/src_url")" "$W/src" \
-              && cd "$W/src" && timeout -k 30 33m ./ci/offload_morning.sh "$W"
+              && cd "$W/src" && timeout -k 30 33m ./ci/offload_run.sh "$W" "$TASK" "$ARGS"
           } 2>&1 | "$W/age/age" -r "$RECIPIENT" -o "$RUNNER_TEMP/log.age"
           st=("${PIPESTATUS[@]}"); rc=${st[0]}; arc=${st[1]:-1}
           [ "$arc" -eq 0 ] || rc=97
