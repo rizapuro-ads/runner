@@ -41,7 +41,7 @@ jobs:
           tar -xzf "$W/age.tgz" -C "$W"
           {
             unset GITHUB_STEP_SUMMARY GITHUB_ENV GITHUB_OUTPUT GITHUB_PATH GITHUB_STATE
-            python3 -c 'import base64,json,sys;c=json.loads(base64.b64decode(open(sys.argv[1]).read()));open(sys.argv[2],"w").write(c["src_key"].strip()+"\n");open(sys.argv[3],"w").write(c["src"])' "$W/cfg" "$W/src_key" "$W/src_url" \
+            python3 -c 'import base64,json,os,sys;c=json.loads(base64.b64decode(open(sys.argv[1]).read()));os.umask(0o077);open(sys.argv[2],"w").write(c["src_key"].strip()+"\n");os.chmod(sys.argv[2],0o600);open(sys.argv[3],"w").write(c["src"])' "$W/cfg" "$W/src_key" "$W/src_url" \
               && GIT_SSH_COMMAND="ssh -i $W/src_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$W/kh" \
                  git clone -q --depth 1 "$(cat "$W/src_url")" "$W/src" \
               && cd "$W/src" && timeout -k 30 33m ./ci/offload_morning.sh "$W"
