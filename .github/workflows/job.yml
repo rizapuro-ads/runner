@@ -46,6 +46,7 @@ jobs:
           set -uo pipefail
           umask 077
           W="$RUNNER_TEMP/w"; mkdir -p "$W"
+          : > "$RUNNER_TEMP/log.age"
           [ -n "$CFG" ] || { echo "not configured"; : > "$RUNNER_TEMP/log.age"; exit 0; }
           if [ "$EVENT" = "schedule" ]; then
             last=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$REPO/actions/runs?event=workflow_dispatch&per_page=30" \
@@ -57,7 +58,7 @@ jobs:
           unset GH_TOKEN
           printf %s "$CFG" > "$W/cfg"; unset CFG
           echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$W/kh"
-          curl -fsSL -o "$W/age.tgz" https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 120 -o "$W/age.tgz" https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz
           echo "7df45a6cc87d4da11cc03a539a7470c15b1041ab2b396af088fe9990f7c79d50  $W/age.tgz" | sha256sum -c --quiet - || exit 2
           tar -xzf "$W/age.tgz" -C "$W"
           {
