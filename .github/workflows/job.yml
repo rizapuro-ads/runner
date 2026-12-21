@@ -1,11 +1,11 @@
 name: job
-run-name: "${{ inputs.task || 'report' }}${{ github.event_name == 'schedule' && ' (insurance)' || '' }}"
+run-name: "${{ inputs.task || (github.event_name == 'schedule' && github.event.schedule != '20 22,1,4,7,10,13 * * *' && 'memo') || 'report' }}${{ github.event_name == 'schedule' && ' (insurance)' || '' }}"
 on:
   workflow_dispatch:
     inputs:
       task:
         type: choice
-        options: [report, s1223, uid, widget, hourly]
+        options: [report, s1223, uid, widget, hourly, memo]
         default: report
       args:
         type: string
@@ -15,10 +15,12 @@ on:
         default: false
   schedule:
     - cron: "20 22,1,4,7,10,13 * * *"
+    - cron: "20 3,9 * * *"
+    - cron: "50 14 * * *"
 permissions:
   actions: read
 concurrency:
-  group: job-${{ inputs.task || 'report' }}
+  group: job-${{ inputs.task || (github.event_name == 'schedule' && github.event.schedule != '20 22,1,4,7,10,13 * * *' && 'memo') || 'report' }}
   cancel-in-progress: false
 jobs:
   run:
@@ -35,7 +37,7 @@ jobs:
         env:
           CFG: ${{ secrets.CFG }}
           FORCE_RUN: ${{ inputs.force && '1' || '' }}
-          TASK: ${{ inputs.task || 'report' }}
+          TASK: ${{ inputs.task || (github.event_name == 'schedule' && github.event.schedule != '20 22,1,4,7,10,13 * * *' && 'memo') || 'report' }}
           ARGS: ${{ inputs.args || '{"only_if_due":true}' }}
           EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
@@ -48,7 +50,7 @@ jobs:
           W="$RUNNER_TEMP/w"; mkdir -p "$W"
           : > "$RUNNER_TEMP/log.age"
           [ -n "$CFG" ] || { echo "not configured"; : > "$RUNNER_TEMP/log.age"; exit 0; }
-          if [ "$EVENT" = "schedule" ]; then
+          if [ "$EVENT" = "schedule" ] && [ "$TASK" = "report" ]; then
             last=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$REPO/actions/runs?event=workflow_dispatch&per_page=30" \
               | python3 -c 'import json,sys;r=[x["created_at"] for x in json.load(sys.stdin)["workflow_runs"] if x["display_title"]=="report"];print(r[0] if r else "")' || true)
             if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 10800 ]; then
