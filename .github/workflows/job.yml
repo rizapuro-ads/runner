@@ -5,7 +5,7 @@ on:
     inputs:
       task:
         type: choice
-        options: [report, s1223, uid, widget, hourly, memo]
+        options: [report, s1223, uid, widget, hourly, memo, uidfix]
         default: report
       args:
         type: string
